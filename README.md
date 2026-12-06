@@ -19,8 +19,8 @@ two-phase 1.0.0, derived from cubejs 1.3.2 (MIT; see `LICENSE` and `NOTICE`, whi
 Petri Lehtinen, Ludovic Fernandez and cubejs). Phase 1 reduces the cube to the subgroup
 <U, D, R2, F2, L2, B2>; phase 2 finishes it inside that subgroup.
 
-Two ideas on top of the baseline are what beat it. The baseline stops at the **first** solution of
-at most 22 moves; this entry instead:
+Three passes on top of the baseline are what beat it. The baseline stops at the **first** solution
+of at most 22 moves; this entry instead:
 
 1. **Searches much longer, on a node budget.** Each view of a cube is solved with
    `solve(cube, { maxLength: 22, nodes: 17_000_000 })` — the search keeps looking for shorter
@@ -30,12 +30,20 @@ at most 22 moves; this entry instead:
    (`icp[cp[i]] = i`, `ico[cp[i]] = (3 - co[i]) % 3`, `iep[ep[i]] = i`, `ieo[ep[i]] = eo[i]`) and
    solved with the same budget; that solution is inverted back (reverse the order, and map each
    move `m` to `face*3 + (p == 1 ? 1 : 2 - p)` where `p = m % 3`) into a solution of the original
-   cube. The **shorter** of the forward and inverse answers is written; ties keep the forward
-   answer, for determinism. The two views explore different phase-1 decompositions, so the
-   inverse view often finds a shorter route than the forward view alone.
+   cube. The **shorter** of the forward and inverse answers is kept as the current best; ties keep
+   the forward answer, for determinism. The two views explore different phase-1 decompositions, so
+   the inverse view often finds a shorter route than the forward view alone.
+3. **Runs a tighten pass on the winning view.** One more solve is run on the same view that
+   produced the current best (the forward cube or the inverse cube), with
+   `solve(winningCube, { maxLength: best - 1, nodes: 5_000_000 })` — capped strictly below the
+   best length, so it can only replace the best with a strictly shorter solution. If it returns
+   moves, they are inverted back when the winning view was the inverse and used as the new best.
 
-If a budgeted solve ever returns no moves, the driver falls back to
-`solve(cube, { maxLength: 22, first: true })` — the baseline behaviour — for that view.
+The total node budget is therefore **39M per cube** worst case (17M forward + 17M inverse + 5M
+tighten on the winning view capped at best−1), all counted in nodes, never time.
+
+If all searches return no moves, the driver falls back to
+`solve(cube, { maxLength: 22, first: true })` — the baseline behaviour.
 
 ## Scoring
 
@@ -45,9 +53,11 @@ and `par` is two under the scramble length (14–16 on the practice set). Shorte
 at 22 moves a cube earns only ~572 points, while at par it earns the full 1,000. The set score is
 1,000 × the mean points over the 10 cubes.
 
-On the kit's practice set this entry scores **702,992** (mean 702.99 points/cube), against the
-house baseline's ~572,600 (22 moves everywhere). Per-cube move counts on the practice set:
-i001 19, i002 20, i003 20, i004 20, i005 19, i006 20, i007 20, i008 18, i009 19, i010 16.
+Reference practice score of the previous two-pass build (17M forward + 17M inverse, no tighten
+pass): **702,992** (mean 702.99 points/cube), against the house baseline's ~572,600 (22 moves
+everywhere). Per-cube move counts of that two-pass build on the practice set:
+19, 20, 20, 20, 19, 20, 20, 18, 19, 16 (i001–i010). The tighten pass keeps the same base budgets,
+so it can only tie or improve on that reference.
 
 ## Determinism
 
